@@ -211,9 +211,20 @@ const TranscriptExtractor = (() => {
 
   // ─── Item Parsing ─────────────────────────────────────────────────────────
 
+  // Interactive controls and decorative nodes whose text must never leak into
+  // the transcript (e.g. Drive's per-segment "Copiar enlace…" hover button).
+  const INTERACTIVE_SELECTOR = 'button, [role="button"], a, svg, [aria-hidden="true"]';
+
   function matchTimestamp(rawText) {
     const text = normalizeText(rawText);
     return TIMESTAMP_RE.test(text) ? text : null;
+  }
+
+  // textContent with interactive controls and decorative nodes removed.
+  function visibleText(el) {
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll(INTERACTIVE_SELECTOR).forEach((node) => node.remove());
+    return normalizeText(clone.textContent);
   }
 
   function findItemContainer(el, timestamp) {
@@ -221,7 +232,7 @@ const TranscriptExtractor = (() => {
     for (let depth = 0; depth < 8; depth++) {
       current = current?.parentElement;
       if (!current) return null;
-      const extra = normalizeText(current.textContent).replace(timestamp, '').trim();
+      const extra = visibleText(current).replace(timestamp, '').trim();
       if (extra.length > 3) return current;
     }
     return null;
@@ -248,7 +259,7 @@ const TranscriptExtractor = (() => {
       const container = findItemContainer(node.parentElement, timestamp);
       if (!container) continue;
 
-      const content = normalizeText(container.textContent).replace(timestamp, '').trim();
+      const content = visibleText(container).replace(timestamp, '').trim();
       if (content.length > 0) found.set(timestamp, content);
     }
 
