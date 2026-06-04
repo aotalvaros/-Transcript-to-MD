@@ -165,8 +165,16 @@ const TranscriptExtractor = (() => {
     return bestCount >= 2 ? best : null;
   }
 
+  function hasTimestamps(el) {
+    return (el.textContent.match(TIMESTAMP_LOOSE_RE) ?? []).length >= 2;
+  }
+
   function findTranscriptPanel() {
-    return findByAriaLabel() ?? findByHeadingText() ?? findByTimestampDensity();
+    for (const strategy of [findByAriaLabel, findByHeadingText, findByTimestampDensity]) {
+      const el = strategy();
+      if (el && hasTimestamps(el)) return el;
+    }
+    return null;
   }
 
   function findScrollable(root) {
@@ -202,12 +210,21 @@ const TranscriptExtractor = (() => {
     return null;
   }
 
+  function collectTextNodes(node, results) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      results.push(node);
+    } else if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
+      if (node.shadowRoot) collectTextNodes(node.shadowRoot, results);
+      for (const child of node.childNodes) collectTextNodes(child, results);
+    }
+  }
+
   function parseVisibleItems(root) {
     const found = new Map();
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let node;
+    const textNodes = [];
+    collectTextNodes(root, textNodes);
 
-    while ((node = walker.nextNode())) {
+    for (const node of textNodes) {
       const timestamp = matchTimestamp(node.textContent);
       if (!timestamp || found.has(timestamp)) continue;
 
@@ -251,6 +268,7 @@ const TranscriptExtractor = (() => {
       }
 
       scrollable.scrollTop += SCROLL_STEP_PX;
+      scrollable.dispatchEvent(new Event('scroll', { bubbles: true }));
       await sleep(SCROLL_DELAY_MS);
     }
 

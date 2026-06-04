@@ -37,7 +37,7 @@ function downloadMarkdown(content, filename) {
   const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
 
-  chrome.downloads.download({ url, filename, saveAs: false }, () => {
+  chrome.downloads.download({ url, filename, saveAs: true }, () => {
     URL.revokeObjectURL(url);
   });
 }
