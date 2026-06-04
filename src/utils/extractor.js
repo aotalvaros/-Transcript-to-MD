@@ -2,9 +2,14 @@
  * TranscriptExtractor
  * Extracts transcript data from supported video platforms.
  *
+ * Detection uses three cascading strategies:
+ *  1. aria-label matching (most stable)
+ *  2. Visible heading text matching
+ *  3. Timestamp density scan (most resilient to DOM changes)
+ *
  * To add a new platform:
  *  1. Add a matcher in PLATFORMS.
- *  2. Implement an async extract function that returns TranscriptResult.
+ *  2. Implement an async extract() that returns TranscriptEntry[].
  *
  * @typedef {{ timestamp: string, text: string }} TranscriptEntry
  * @typedef {{ items: TranscriptEntry[], title: string, source: string, extractedAt: string }} TranscriptResult
@@ -13,13 +18,26 @@ const TranscriptExtractor = (() => {
   // ─── Constants ────────────────────────────────────────────────────────────
 
   const TIMESTAMP_RE = /^\d{1,2}:\d{2}(:\d{2})?$/;
-  const SCROLL_STEP_PX = 300;
-  const SCROLL_DELAY_MS = 200;
-  const MAX_SCROLL_ITERS = 300;
+  const TIMESTAMP_LOOSE_RE = /\b\d{1,2}:\d{2}(:\d{2})?\b/g;
+  const SCROLL_STEP_PX = 250;
+  const SCROLL_DELAY_MS = 180;
+  const MAX_SCROLL_ITERS = 400;
 
   // ─── Utilities ────────────────────────────────────────────────────────────
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function normalizeText(raw) {
+    return raw
+      .replace(/[ ​  　]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function isVisible(el) {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
 
   function secondsToTimestamp(totalSeconds) {
     const h = Math.floor(totalSeconds / 3600);
@@ -54,7 +72,6 @@ const TranscriptExtractor = (() => {
   }
 
   // ─── Strategy 1: HTML5 Video TextTrack API ────────────────────────────────
-  // Most reliable when the video element exposes caption cues directly.
 
   async function extractFromVideoTracks() {
     const videos = [...document.querySelectorAll('video')];
@@ -67,14 +84,13 @@ const TranscriptExtractor = (() => {
       for (const track of tracks) {
         const prevMode = track.mode;
         track.mode = 'hidden';
-        await sleep(500);
+        await sleep(600);
 
         if (track.cues && track.cues.length > 0) {
           const items = [...track.cues].map((cue) => ({
             timestamp: secondsToTimestamp(cue.startTime),
             text: cue.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
           }));
-
           track.mode = prevMode;
           if (items.length > 0) return items;
         }
@@ -86,28 +102,34 @@ const TranscriptExtractor = (() => {
     return null;
   }
 
-  // ─── Strategy 2: DOM Pattern Extraction ───────────────────────────────────
-  // Fallback: walks the transcript panel DOM looking for timestamp-text pairs.
-  // Supports virtual scrolling by iterating until the list bottom is stable.
+  // ─── Strategy 2: DOM Extraction ───────────────────────────────────────────
 
-  function findTranscriptPanel() {
-    // Try aria-label first (most stable attribute)
-    const byAria = [...document.querySelectorAll('[aria-label]')].find((el) => {
-      const label = el.getAttribute('aria-label').toLowerCase();
-      return label.includes('transcript') || label.includes('transcripci');
-    });
-    if (byAria) return byAria;
+  // 2a. Find panel via aria-label
+  function findByAriaLabel() {
+    return [...document.querySelectorAll('[aria-label]')].find((el) =>
+      /transcript/i.test(el.getAttribute('aria-label'))
+    ) ?? null;
+  }
 
-    // Fallback: find by visible heading text
-    for (const el of document.querySelectorAll('*')) {
-      if (el.childElementCount > 2) continue;
-      const text = el.textContent.trim().toLowerCase();
-      if (text !== 'transcripción' && text !== 'transcript') continue;
+  // 2b. Find panel by locating a visible "Transcripción" heading and walking up
+  function findByHeadingText() {
+    const targets = ['transcripción', 'transcript'];
+    const candidates = document.querySelectorAll(
+      'h1,h2,h3,h4,span,div,p,label'
+    );
+
+    for (const el of candidates) {
+      if (!isVisible(el)) continue;
+
+      const text = normalizeText(el.textContent).toLowerCase();
+      if (!targets.includes(text)) continue;
+      if (text.length > 30) continue; // Not a heading-sized element
 
       let parent = el.parentElement;
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 15; i++) {
         if (!parent) break;
-        if (parent.scrollHeight > 200) return parent;
+        const r = parent.getBoundingClientRect();
+        if (r.height > 150 && r.width > 80) return parent;
         parent = parent.parentElement;
       }
     }
@@ -115,24 +137,67 @@ const TranscriptExtractor = (() => {
     return null;
   }
 
-  function findScrollable(panel) {
-    const byRole =
-      panel.querySelector('[role="list"]') || panel.querySelector('[role="feed"]');
-    if (byRole) return byRole;
+  // 2c. Find panel by timestamp density — most resilient, no DOM knowledge needed
+  function findByTimestampDensity() {
+    let best = null;
+    let bestCount = 0;
 
-    const scrollables = [...panel.querySelectorAll('*')].filter(
-      (el) => el.scrollHeight > el.clientHeight + 50
+    const candidates = document.querySelectorAll('div, section, aside, nav');
+
+    for (const el of candidates) {
+      if (!isVisible(el)) continue;
+
+      const rect = el.getBoundingClientRect();
+      // Skip full-width containers (page wrappers, body)
+      if (rect.width > window.innerWidth * 0.75) continue;
+      if (rect.height < 150) continue;
+
+      const count = (el.textContent.match(TIMESTAMP_LOOSE_RE) ?? []).length;
+
+      // Prefer smaller containers with high density (avoid giant wrappers)
+      const density = count / rect.height;
+      if (count > bestCount || (count === bestCount && density > (bestCount / (best?.getBoundingClientRect().height ?? 1)))) {
+        bestCount = count;
+        best = el;
+      }
+    }
+
+    return bestCount >= 2 ? best : null;
+  }
+
+  function findTranscriptPanel() {
+    return findByAriaLabel() ?? findByHeadingText() ?? findByTimestampDensity();
+  }
+
+  function findScrollable(root) {
+    const byRole =
+      root.querySelector('[role="list"]') ??
+      root.querySelector('[role="feed"]') ??
+      root.querySelector('[role="log"]');
+    if (byRole && isVisible(byRole)) return byRole;
+
+    const scrollables = [...root.querySelectorAll('*')].filter(
+      (el) => isVisible(el) && el.scrollHeight > el.clientHeight + 40
     );
-    return scrollables[0] || panel;
+    // Pick the smallest one (most specific scrollable child)
+    scrollables.sort((a, b) => a.scrollHeight - b.scrollHeight);
+    return scrollables[0] ?? root;
+  }
+
+  // ─── Item Parsing ─────────────────────────────────────────────────────────
+
+  function matchTimestamp(rawText) {
+    const text = normalizeText(rawText);
+    return TIMESTAMP_RE.test(text) ? text : null;
   }
 
   function findItemContainer(el, timestamp) {
     let current = el;
-    for (let depth = 0; depth < 7; depth++) {
+    for (let depth = 0; depth < 8; depth++) {
       current = current?.parentElement;
       if (!current) return null;
-      const extra = current.textContent.replace(timestamp, '').trim();
-      if (extra.length > 5) return current;
+      const extra = normalizeText(current.textContent).replace(timestamp, '').trim();
+      if (extra.length > 3) return current;
     }
     return null;
   }
@@ -143,24 +208,22 @@ const TranscriptExtractor = (() => {
     let node;
 
     while ((node = walker.nextNode())) {
-      const text = node.textContent.trim();
-      if (!TIMESTAMP_RE.test(text) || found.has(text)) continue;
+      const timestamp = matchTimestamp(node.textContent);
+      if (!timestamp || found.has(timestamp)) continue;
 
-      const container = findItemContainer(node.parentElement, text);
+      const container = findItemContainer(node.parentElement, timestamp);
       if (!container) continue;
 
-      const content = container.textContent
-        .replace(text, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      if (content.length > 0) found.set(text, content);
+      const content = normalizeText(container.textContent).replace(timestamp, '').trim();
+      if (content.length > 0) found.set(timestamp, content);
     }
 
     return [...found.entries()].map(([timestamp, text]) => ({ timestamp, text }));
   }
 
-  async function scrollAndCollect(panel, scrollable) {
+  // ─── Scroll & Collect ─────────────────────────────────────────────────────
+
+  async function scrollAndCollect(root, scrollable) {
     const collected = new Map();
     scrollable.scrollTop = 0;
     await sleep(400);
@@ -170,7 +233,7 @@ const TranscriptExtractor = (() => {
     for (let i = 0; i < MAX_SCROLL_ITERS; i++) {
       let added = 0;
 
-      for (const { timestamp, text } of parseVisibleItems(panel)) {
+      for (const { timestamp, text } of parseVisibleItems(root)) {
         if (!collected.has(timestamp)) {
           collected.set(timestamp, text);
           added++;
@@ -196,10 +259,25 @@ const TranscriptExtractor = (() => {
 
   async function extractFromDOM() {
     const panel = findTranscriptPanel();
-    if (!panel) return null;
+
+    if (!panel) {
+      throw new Error(
+        'No se encontró el panel de transcripción. ' +
+        'Asegúrate de que el panel esté abierto y visible.'
+      );
+    }
 
     const scrollable = findScrollable(panel);
-    return scrollAndCollect(panel, scrollable);
+    const items = await scrollAndCollect(panel, scrollable);
+
+    if (items.length === 0) {
+      throw new Error(
+        'El panel fue encontrado pero no contiene entradas visibles. ' +
+        'Intenta hacer scroll en el panel antes de extraer.'
+      );
+    }
+
+    return items;
   }
 
   // ─── Platform Registry ────────────────────────────────────────────────────
@@ -211,25 +289,17 @@ const TranscriptExtractor = (() => {
       extract: async () => {
         const fromTracks = await extractFromVideoTracks();
         if (fromTracks?.length > 0) return fromTracks;
-
-        const fromDOM = await extractFromDOM();
-        if (fromDOM?.length > 0) return fromDOM;
-
-        throw new Error(
-          'No se encontró transcripción. Verifica que el video tenga subtítulos ' +
-          'y que el panel de transcripción esté abierto.'
-        );
+        return extractFromDOM();
       },
     },
     // Add more platforms here following the same shape:
-    // { name, matches(url), extract() → TranscriptEntry[] }
+    // { name, matches(url), async extract() → TranscriptEntry[] }
   ];
 
   // ─── Public API ───────────────────────────────────────────────────────────
 
   async function extract() {
-    const url = window.location.href;
-    const platform = PLATFORMS.find((p) => p.matches(url));
+    const platform = PLATFORMS.find((p) => p.matches(window.location.href));
 
     if (!platform) {
       throw new Error('Plataforma no soportada.');
