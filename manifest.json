@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Transcript to MD",
+  "version": "1.0.0",
+  "description": "Extrae transcripciones de videos de Google Drive y las exporta como Markdown",
+  "permissions": ["downloads", "activeTab"],
+  "host_permissions": ["https://drive.google.com/*"],
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "Transcript to MD"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://drive.google.com/*"],
+      "js": [
+        "src/utils/extractor.js",
+        "src/content/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

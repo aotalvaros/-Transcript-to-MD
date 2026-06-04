@@ -1,0 +1,146 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  background: #111827;
+  color: #d1d5db;
+  width: 280px;
+  min-height: 200px;
+}
+
+/* ── Layout ─────────────────────────────────────────────── */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+/* ── Header ─────────────────────────────────────────────── */
+
+.header {
+  text-align: center;
+}
+
+.title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #f9fafb;
+  letter-spacing: 0.3px;
+}
+
+.subtitle {
+  font-size: 11px;
+  color: #6b7280;
+  margin-top: 3px;
+}
+
+/* ── Main ────────────────────────────────────────────────── */
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ── Status ──────────────────────────────────────────────── */
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border-radius: 8px;
+  font-size: 13px;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.status--idle    { background: #1f2937; border: 1px solid #374151; color: #9ca3af; }
+.status--loading { background: #1e1b4b; border: 1px solid #4f46e5; color: #a5b4fc; }
+.status--success { background: #052e16; border: 1px solid #16a34a; color: #86efac; }
+.status--error   { background: #2d0a0a; border: 1px solid #dc2626; color: #fca5a5; }
+.status--warning { background: #1c1300; border: 1px solid #d97706; color: #fcd34d; }
+
+.status__icon {
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.status__text {
+  line-height: 1.3;
+}
+
+/* ── Button ──────────────────────────────────────────────── */
+
+.btn {
+  width: 100%;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s, opacity 0.15s;
+  letter-spacing: 0.2px;
+}
+
+.btn--primary {
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: #4338ca;
+  transform: translateY(-1px);
+}
+
+.btn--primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn--primary:disabled {
+  background: #1f2937;
+  color: #4b5563;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ── Result ──────────────────────────────────────────────── */
+
+.result {
+  padding: 9px 13px;
+  background: #052e16;
+  border: 1px solid #16a34a;
+  border-radius: 8px;
+}
+
+.result__info {
+  font-size: 11px;
+  color: #86efac;
+  text-align: center;
+  word-break: break-all;
+}
+
+/* ── Footer ──────────────────────────────────────────────── */
+
+.footer {
+  text-align: center;
+  font-size: 11px;
+  color: #374151;
+  border-top: 1px solid #1f2937;
+  padding-top: 12px;
+}
+
+/* ── Utilities ───────────────────────────────────────────── */
+
+.hidden {
+  display: none;
+}

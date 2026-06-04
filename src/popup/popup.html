@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Transcript to MD</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header class="header">
+        <h1 class="title">Transcript to MD</h1>
+        <p class="subtitle">Google Drive</p>
+      </header>
+
+      <main class="main">
+        <div id="status" class="status status--idle">
+          <span id="status-icon" class="status__icon">📄</span>
+          <span id="status-text" class="status__text">Listo para extraer</span>
+        </div>
+
+        <button id="extract-btn" class="btn btn--primary">
+          Extraer Transcripción
+        </button>
+
+        <div id="result" class="result hidden">
+          <p id="result-info" class="result__info"></p>
+        </div>
+      </main>
+
+      <footer class="footer">
+        <p>Abre el panel de transcripción antes de extraer</p>
+      </footer>
+    </div>
+
+    <script src="../utils/formatter.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
