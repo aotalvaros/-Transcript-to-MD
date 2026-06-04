@@ -111,26 +111,34 @@ const TranscriptExtractor = (() => {
     ) ?? null;
   }
 
-  // 2b. Find panel by locating a visible "Transcripción" heading and walking up
+  // 2b. Find panel by locating a visible "Transcripción" heading and walking up.
+  // Real headings (h1-h4) are tried first so structural labels win over generic
+  // span/div text that may resolve to the wrong container in document order.
+  const HEADING_TARGETS = new Set(['transcripción', 'transcript']);
+  const HEADING_SELECTOR_GROUPS = ['h1,h2,h3,h4', 'span,div,p,label'];
+
+  function walkUpToPanel(el) {
+    let parent = el.parentElement;
+    for (let i = 0; i < 15; i++) {
+      if (!parent) return null;
+      const r = parent.getBoundingClientRect();
+      if (r.height > 150 && r.width > 80) return parent;
+      parent = parent.parentElement;
+    }
+    return null;
+  }
+
   function findByHeadingText() {
-    const targets = ['transcripción', 'transcript'];
-    const candidates = document.querySelectorAll(
-      'h1,h2,h3,h4,span,div,p,label'
-    );
+    for (const selector of HEADING_SELECTOR_GROUPS) {
+      for (const el of document.querySelectorAll(selector)) {
+        if (!isVisible(el)) continue;
 
-    for (const el of candidates) {
-      if (!isVisible(el)) continue;
+        const text = normalizeText(el.textContent).toLowerCase();
+        if (!HEADING_TARGETS.has(text)) continue;
+        if (text.length > 30) continue; // Not a heading-sized element
 
-      const text = normalizeText(el.textContent).toLowerCase();
-      if (!targets.includes(text)) continue;
-      if (text.length > 30) continue; // Not a heading-sized element
-
-      let parent = el.parentElement;
-      for (let i = 0; i < 15; i++) {
-        if (!parent) break;
-        const r = parent.getBoundingClientRect();
-        if (r.height > 150 && r.width > 80) return parent;
-        parent = parent.parentElement;
+        const panel = walkUpToPanel(el);
+        if (panel) return panel;
       }
     }
 
@@ -170,24 +178,33 @@ const TranscriptExtractor = (() => {
   }
 
   function findTranscriptPanel() {
-    for (const strategy of [findByAriaLabel, findByHeadingText, findByTimestampDensity]) {
-      const el = strategy();
-      if (el && hasTimestamps(el)) return el;
-    }
+    const byStructure = findByAriaLabel() ?? findByHeadingText();
+    if (byStructure) return byStructure;
+
+    const byDensity = findByTimestampDensity();
+    if (byDensity && hasTimestamps(byDensity)) return byDensity;
+
     return null;
   }
 
-  function findScrollable(root) {
-    const byRole =
-      root.querySelector('[role="list"]') ??
-      root.querySelector('[role="feed"]') ??
-      root.querySelector('[role="log"]');
-    if (byRole && isVisible(byRole)) return byRole;
+  function collectScrollables(node, results) {
+    if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      if (isVisible(node) && node.scrollHeight > node.clientHeight + 40) results.push(node);
+      if (node.shadowRoot) collectScrollables(node.shadowRoot, results);
+    }
+    for (const child of node.childNodes) collectScrollables(child, results);
+  }
 
-    const scrollables = [...root.querySelectorAll('*')].filter(
-      (el) => isVisible(el) && el.scrollHeight > el.clientHeight + 40
-    );
-    // Pick the smallest one (most specific scrollable child)
+  function findScrollable(root) {
+    const roleSelectors = ['[role="list"]', '[role="feed"]', '[role="log"]'];
+    for (const selector of roleSelectors) {
+      const el = root.querySelector(selector);
+      if (el && isVisible(el)) return el;
+    }
+
+    const scrollables = [];
+    collectScrollables(root, scrollables);
     scrollables.sort((a, b) => a.scrollHeight - b.scrollHeight);
     return scrollables[0] ?? root;
   }
