@@ -49,8 +49,10 @@ async function getCurrentTab() {
   return tab;
 }
 
-function isDrivePage(url) {
-  return url?.includes('drive.google.com') ?? false;
+const SUPPORTED_ORIGINS = ['drive.google.com', 'youtube.com/watch'];
+
+function isSupportedPage(url) {
+  return url ? SUPPORTED_ORIGINS.some((origin) => url.includes(origin)) : false;
 }
 
 // ─── Extraction Flow ──────────────────────────────────────────────────────────
@@ -63,8 +65,8 @@ async function handleExtract() {
   try {
     const tab = await getCurrentTab();
 
-    if (!isDrivePage(tab?.url)) {
-      throw new Error('Navega a un video en Google Drive primero.');
+    if (!isSupportedPage(tab?.url)) {
+      throw new Error('Navega a un video en Google Drive o YouTube primero.');
     }
 
     let response;
@@ -98,8 +100,8 @@ async function handleExtract() {
 
 async function init() {
   const tab = await getCurrentTab();
-  if (!isDrivePage(tab?.url)) {
-    setStatus('warning', '⚠️', 'Abre un video en Google Drive');
+  if (!isSupportedPage(tab?.url)) {
+    setStatus('warning', '⚠️', 'Abre un video en Google Drive o YouTube');
     UI.extractBtn.disabled = true;
   }
 }
