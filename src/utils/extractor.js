@@ -268,7 +268,22 @@ const TranscriptExtractor = (() => {
 
   // ─── Scroll & Collect ─────────────────────────────────────────────────────
 
-  async function scrollAndCollect(root, scrollable) {
+  function isAtBottom(scrollable) {
+    return scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 10;
+  }
+
+  function collectVisibleInto(root, collected) {
+    let added = 0;
+    for (const { timestamp, text } of parseVisibleItems(root)) {
+      if (!collected.has(timestamp)) {
+        collected.set(timestamp, text);
+        added++;
+      }
+    }
+    return added;
+  }
+
+  async function scrollAndCollect(root, scrollable, onProgress) {
     const collected = new Map();
     scrollable.scrollTop = 0;
     await sleep(400);
@@ -276,19 +291,10 @@ const TranscriptExtractor = (() => {
     let stableCount = 0;
 
     for (let i = 0; i < MAX_SCROLL_ITERS; i++) {
-      let added = 0;
+      const added = collectVisibleInto(root, collected);
+      if (added > 0) onProgress?.(collected.size);
 
-      for (const { timestamp, text } of parseVisibleItems(root)) {
-        if (!collected.has(timestamp)) {
-          collected.set(timestamp, text);
-          added++;
-        }
-      }
-
-      const atBottom =
-        scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 10;
-
-      if (atBottom) {
+      if (isAtBottom(scrollable)) {
         if (added === 0) stableCount++;
         if (stableCount >= 2) break;
       } else {
@@ -303,7 +309,7 @@ const TranscriptExtractor = (() => {
     return [...collected.entries()].map(([timestamp, text]) => ({ timestamp, text }));
   }
 
-  async function extractFromDOM() {
+  async function extractFromDOM(onProgress) {
     const panel = findTranscriptPanel();
 
     if (!panel) {
@@ -314,7 +320,7 @@ const TranscriptExtractor = (() => {
     }
 
     const scrollable = findScrollable(panel);
-    const items = await scrollAndCollect(panel, scrollable);
+    const items = await scrollAndCollect(panel, scrollable, onProgress);
 
     if (items.length === 0) {
       throw new Error(
@@ -376,10 +382,10 @@ const TranscriptExtractor = (() => {
       name: 'Google Drive',
       matches: (url) => url.includes('drive.google.com'),
       getTitle: () => document.title.replace(/\s*-\s*Google Drive\s*$/i, '').trim(),
-      extract: async () => {
+      extract: async (onProgress) => {
         const fromTracks = await extractFromVideoTracks();
         if (fromTracks?.length > 0) return fromTracks;
-        return extractFromDOM();
+        return extractFromDOM(onProgress);
       },
     },
     {
@@ -394,14 +400,14 @@ const TranscriptExtractor = (() => {
 
   // ─── Public API ───────────────────────────────────────────────────────────
 
-  async function extract() {
+  async function extract(onProgress) {
     const platform = PLATFORMS.find((p) => p.matches(globalThis.location.href));
 
     if (!platform) {
       throw new Error('Plataforma no soportada.');
     }
 
-    const items = await platform.extract();
+    const items = await platform.extract(onProgress);
     return buildResult(items, platform.getTitle?.() || 'video');
   }
 

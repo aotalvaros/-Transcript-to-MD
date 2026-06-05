@@ -10,7 +10,7 @@
     <div class="container">
       <header class="header">
         <h1 class="title">Transcript to MD</h1>
-        <p class="subtitle">Google Drive</p>
+        <p id="platform-badge" class="subtitle"></p>
       </header>
 
       <main class="main">
@@ -25,6 +25,7 @@
 
         <div id="result" class="result hidden">
           <p id="result-info" class="result__info"></p>
+          <button id="copy-btn" class="btn btn--copy">Copiar al portapapeles</button>
         </div>
       </main>
 
@@ -34,6 +35,6 @@
     </div>
 
     <script src="../utils/formatter.js"></script>
-    <script src="popup.js"></script>
+    <script type="module" src="popup.js"></script>
   </body>
 </html>

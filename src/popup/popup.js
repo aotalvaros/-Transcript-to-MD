@@ -1,12 +1,14 @@
 // ─── DOM References ──────────────────────────────────────────────────────────
 
 const UI = {
-  extractBtn: document.getElementById('extract-btn'),
-  statusEl:   document.getElementById('status'),
-  statusIcon: document.getElementById('status-icon'),
-  statusText: document.getElementById('status-text'),
-  resultEl:   document.getElementById('result'),
-  resultInfo: document.getElementById('result-info'),
+  extractBtn:    document.getElementById('extract-btn'),
+  statusEl:      document.getElementById('status'),
+  statusIcon:    document.getElementById('status-icon'),
+  statusText:    document.getElementById('status-text'),
+  resultEl:      document.getElementById('result'),
+  resultInfo:    document.getElementById('result-info'),
+  platformBadge: document.getElementById('platform-badge'),
+  copyBtn:       document.getElementById('copy-btn'),
 };
 
 // ─── UI Helpers ───────────────────────────────────────────────────────────────
@@ -55,12 +57,59 @@ function isSupportedPage(url) {
   return url ? SUPPORTED_ORIGINS.some((origin) => url.includes(origin)) : false;
 }
 
+function detectPlatformName(url) {
+  if (!url) return null;
+  if (url.includes('drive.google.com')) return 'Google Drive';
+  if (url.includes('youtube.com/watch')) return 'YouTube';
+  return null;
+}
+
+// ─── Port-based Extraction ────────────────────────────────────────────────────
+
+function extractViaPort(tabId) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let port;
+
+    try {
+      port = chrome.tabs.connect(tabId, { name: 'extract' });
+    } catch {
+      reject(new Error('No se pudo conectar. Recarga la página e intenta de nuevo.'));
+      return;
+    }
+
+    port.onDisconnect.addListener(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('No se pudo conectar. Recarga la página e intenta de nuevo.'));
+      }
+    });
+
+    port.onMessage.addListener(({ type, count, data, message }) => {
+      if (type === 'progress') {
+        setStatus('loading', '⏳', `Extrayendo... ${count} entradas`);
+      } else if (type === 'done' && !settled) {
+        settled = true;
+        resolve(data);
+      } else if (type === 'error' && !settled) {
+        settled = true;
+        reject(new Error(message));
+      }
+    });
+
+    port.postMessage({ action: 'extract' });
+  });
+}
+
 // ─── Extraction Flow ──────────────────────────────────────────────────────────
+
+let lastMarkdown = null;
 
 async function handleExtract() {
   setLoading(true);
   setStatus('loading', '⏳', 'Extrayendo transcripción...');
   hideResult();
+  lastMarkdown = null;
 
   try {
     const tab = await getCurrentTab();
@@ -69,22 +118,12 @@ async function handleExtract() {
       throw new Error('Navega a un video en Google Drive o YouTube primero.');
     }
 
-    let response;
-    try {
-      response = await chrome.tabs.sendMessage(tab.id, { action: 'extract' });
-    } catch {
-      throw new Error('No se pudo conectar. Recarga la página e intenta de nuevo.');
-    }
+    const data = await extractViaPort(tab.id);
 
-    if (!response?.success) {
-      throw new Error(response?.error ?? 'Error desconocido al extraer.');
-    }
-
-    const { data } = response;
-    const markdown = TranscriptFormatter.toMarkdown(data);
+    lastMarkdown = TranscriptFormatter.toMarkdown(data);
     const filename = TranscriptFormatter.getFilename(data.title, data.extractedAt);
 
-    downloadMarkdown(markdown, filename);
+    downloadMarkdown(lastMarkdown, filename);
 
     setStatus('success', '✅', `${data.items.length} entradas extraídas`);
     showResult(`Guardado: ${filename}`);
@@ -96,15 +135,30 @@ async function handleExtract() {
   }
 }
 
-// ─── Init ─────────────────────────────────────────────────────────────────────
+// ─── Copy to Clipboard ────────────────────────────────────────────────────────
 
-async function init() {
-  const tab = await getCurrentTab();
-  if (!isSupportedPage(tab?.url)) {
-    setStatus('warning', '⚠️', 'Abre un video en Google Drive o YouTube');
-    UI.extractBtn.disabled = true;
+async function handleCopy() {
+  if (!lastMarkdown) return;
+
+  try {
+    await navigator.clipboard.writeText(lastMarkdown);
+    const original = UI.copyBtn.textContent;
+    UI.copyBtn.textContent = '¡Copiado!';
+    setTimeout(() => { UI.copyBtn.textContent = original; }, 1500);
+  } catch {
+    setStatus('error', '❌', 'No se pudo copiar al portapapeles.');
   }
 }
 
+// ─── Init ─────────────────────────────────────────────────────────────────────
+
 UI.extractBtn.addEventListener('click', handleExtract);
-init();
+UI.copyBtn.addEventListener('click', handleCopy);
+
+const _tab = await getCurrentTab();
+UI.platformBadge.textContent = detectPlatformName(_tab?.url) ?? '';
+
+if (!isSupportedPage(_tab?.url)) {
+  setStatus('warning', '⚠️', 'Abre un video en Google Drive o YouTube');
+  UI.extractBtn.disabled = true;
+}

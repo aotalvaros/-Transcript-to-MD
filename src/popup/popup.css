@@ -116,6 +116,9 @@ body {
 /* ── Result ──────────────────────────────────────────────── */
 
 .result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 9px 13px;
   background: #052e16;
   border: 1px solid #16a34a;
@@ -127,6 +130,25 @@ body {
   color: #86efac;
   text-align: center;
   word-break: break-all;
+}
+
+/* ── Copy button ─────────────────────────────────────────── */
+
+.btn--copy {
+  width: 100%;
+  padding: 6px 10px;
+  background: #052e16;
+  color: #4ade80;
+  border: 1px solid #16a34a;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn--copy:hover {
+  background: #064e1e;
 }
 
 /* ── Footer ──────────────────────────────────────────────── */
