@@ -152,13 +152,16 @@ async function handleCopy() {
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
 
+async function init() {
+  const tab = await getCurrentTab();
+  UI.platformBadge.textContent = detectPlatformName(tab?.url) ?? '';
+
+  if (!isSupportedPage(tab?.url)) {
+    setStatus('warning', '⚠️', 'Abre un video en Google Drive o YouTube');
+    UI.extractBtn.disabled = true;
+  }
+}
+
 UI.extractBtn.addEventListener('click', handleExtract);
 UI.copyBtn.addEventListener('click', handleCopy);
-
-const _tab = await getCurrentTab();
-UI.platformBadge.textContent = detectPlatformName(_tab?.url) ?? '';
-
-if (!isSupportedPage(_tab?.url)) {
-  setStatus('warning', '⚠️', 'Abre un video en Google Drive o YouTube');
-  UI.extractBtn.disabled = true;
-}
+init();
