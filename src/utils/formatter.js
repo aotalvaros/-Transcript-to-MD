@@ -2,10 +2,41 @@
  * TranscriptFormatter
  * Converts extracted transcript data into Markdown format.
  *
- * @typedef {{ timestamp: string, text: string }} TranscriptEntry
+ * @typedef {{ timestamp: string, text: string, chapter?: string }} TranscriptEntry
  * @typedef {{ items: TranscriptEntry[], title: string, source: string, extractedAt: string }} TranscriptResult
  */
 const TranscriptFormatter = (() => {
+  function renderEntry({ timestamp, text }) {
+    return `**[${timestamp}]** ${text}`;
+  }
+
+  function renderSection(chapter, entries) {
+    const heading = chapter ? `## ${chapter}\n\n` : '';
+    return `${heading}${entries.map(renderEntry).join('\n\n')}`;
+  }
+
+  function renderBody(items) {
+    if (!items.some((item) => item.chapter)) {
+      return items.map(renderEntry).join('\n\n');
+    }
+
+    const sections = [];
+    let currentChapter = null;
+    let currentEntries = [];
+
+    for (const item of items) {
+      if (item.chapter !== currentChapter) {
+        if (currentEntries.length > 0) sections.push(renderSection(currentChapter, currentEntries));
+        currentChapter = item.chapter;
+        currentEntries = [];
+      }
+      currentEntries.push(item);
+    }
+    if (currentEntries.length > 0) sections.push(renderSection(currentChapter, currentEntries));
+
+    return sections.join('\n\n');
+  }
+
   function toMarkdown({ items, title, source, extractedAt }) {
     const date = new Date(extractedAt).toLocaleDateString('es-ES', {
       year: 'numeric',
@@ -24,11 +55,7 @@ const TranscriptFormatter = (() => {
       '',
     ].join('\n');
 
-    const body = items
-      .map(({ timestamp, text }) => `**[${timestamp}]** ${text}`)
-      .join('\n\n');
-
-    return `${header}${body}\n`;
+    return `${header}${renderBody(items)}\n`;
   }
 
   function getFilename(title, extractedAt) {
