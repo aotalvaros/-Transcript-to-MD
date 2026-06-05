@@ -19,6 +19,9 @@
     "default_title": "Transcript to MD",
     "default_icon": "icons/icon.svg"
   },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'self'"
+  },
   "content_scripts": [
     {
       "matches": [
