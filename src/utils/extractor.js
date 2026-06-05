@@ -326,6 +326,42 @@ const TranscriptExtractor = (() => {
     return items;
   }
 
+  // ─── YouTube Extraction ───────────────────────────────────────────────────
+
+  async function extractFromYouTube() {
+    const list = document.querySelector('ytd-transcript-segment-list-renderer');
+    const segments = list
+      ? [...list.querySelectorAll('ytd-transcript-segment-renderer')]
+      : [];
+
+    if (segments.length === 0) {
+      throw new Error(
+        'No se encontró la transcripción de YouTube. ' +
+        'Abre el panel "Transcripción" desde el menú "···" del video.'
+      );
+    }
+
+    const items = segments.reduce((acc, segment) => {
+      const timestampEl = segment.querySelector('.segment-timestamp');
+      const textEl      = segment.querySelector('.segment-text');
+      if (!timestampEl || !textEl) return acc;
+
+      const timestamp = normalizeText(timestampEl.textContent);
+      const text      = normalizeText(textEl.textContent);
+      if (timestamp && text) acc.push({ timestamp, text });
+      return acc;
+    }, []);
+
+    if (items.length === 0) {
+      throw new Error(
+        'El panel de transcripción está vacío. ' +
+        'Espera a que cargue e intenta de nuevo.'
+      );
+    }
+
+    return items;
+  }
+
   // ─── Platform Registry ────────────────────────────────────────────────────
 
   const PLATFORMS = [
@@ -338,8 +374,11 @@ const TranscriptExtractor = (() => {
         return extractFromDOM();
       },
     },
-    // Add more platforms here following the same shape:
-    // { name, matches(url), async extract() → TranscriptEntry[] }
+    {
+      name: 'YouTube',
+      matches: (url) => url.includes('youtube.com/watch'),
+      extract: extractFromYouTube,
+    },
   ];
 
   // ─── Public API ───────────────────────────────────────────────────────────
