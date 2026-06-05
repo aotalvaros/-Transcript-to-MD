@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Background -->
+  <rect width="128" height="128" rx="22" fill="#4f46e5"/>
+
+  <!-- Transcript lines (left) -->
+  <rect x="12" y="36" width="46" height="9" rx="4.5" fill="white"/>
+  <rect x="12" y="53" width="46" height="9" rx="4.5" fill="white"/>
+  <rect x="12" y="70" width="32" height="9" rx="4.5" fill="white"/>
+
+  <!-- Divider -->
+  <rect x="67" y="28" width="2" height="72" rx="1" fill="white" opacity="0.3"/>
+
+  <!-- # symbol (markdown) -->
+  <rect x="78" y="28" width="8" height="72" rx="4" fill="white"/>
+  <rect x="98" y="28" width="8" height="72" rx="4" fill="white"/>
+  <rect x="72" y="48" width="40" height="8" rx="4" fill="white"/>
+  <rect x="72" y="68" width="40" height="8" rx="4" fill="white"/>
+</svg>
