@@ -2,6 +2,7 @@
 
 const UI = {
   extractBtn:    document.getElementById('extract-btn'),
+  translateBtn:  document.getElementById('translate-btn'),
   statusEl:      document.getElementById('status'),
   statusIcon:    document.getElementById('status-icon'),
   statusText:    document.getElementById('status-text'),
@@ -9,6 +10,10 @@ const UI = {
   resultInfo:    document.getElementById('result-info'),
   platformBadge: document.getElementById('platform-badge'),
   copyBtn:       document.getElementById('copy-btn'),
+  apiKeyInput:   document.getElementById('api-key-input'),
+  saveKeyBtn:    document.getElementById('save-key-btn'),
+  keyStatusEl:   document.getElementById('key-status'),
+  settingsEl:    document.getElementById('settings'),
 };
 
 // ─── UI Helpers ───────────────────────────────────────────────────────────────
@@ -103,13 +108,16 @@ function extractViaPort(tabId) {
 
 // ─── Extraction Flow ──────────────────────────────────────────────────────────
 
+let lastData     = null;
 let lastMarkdown = null;
 
 async function handleExtract() {
   setLoading(true);
   setStatus('loading', '⏳', 'Extrayendo transcripción...');
   hideResult();
+  lastData = null;
   lastMarkdown = null;
+  UI.translateBtn.classList.add('hidden');
 
   try {
     const tab = await getCurrentTab();
@@ -119,6 +127,7 @@ async function handleExtract() {
     }
 
     const data = await extractViaPort(tab.id);
+    lastData = data;
 
     lastMarkdown = TranscriptFormatter.toMarkdown(data);
     const filename = TranscriptFormatter.getFilename(data.title, data.extractedAt);
@@ -128,10 +137,55 @@ async function handleExtract() {
     setStatus('success', '✅', `${data.items.length} entradas extraídas`);
     showResult(`Guardado: ${filename}`);
 
+    if (LanguageDetector.detectLanguage(data.items) === 'en') {
+      UI.translateBtn.classList.remove('hidden');
+    }
+
   } catch (error) {
     setStatus('error', '❌', error.message);
   } finally {
     setLoading(false);
+  }
+}
+
+// ─── Translation Flow ─────────────────────────────────────────────────────────
+
+async function handleTranslate() {
+  const apiKey = UI.apiKeyInput.value.trim();
+
+  if (!apiKey) {
+    UI.settingsEl.open = true;
+    UI.apiKeyInput.focus();
+    setStatus('warning', '⚠️', 'Ingresa tu API key de DeepL en Configuración.');
+    return;
+  }
+
+  UI.translateBtn.disabled = true;
+  UI.extractBtn.disabled = true;
+  setStatus('loading', '⏳', 'Traduciendo...');
+
+  try {
+    const translatedItems = await DeepLTranslator.translateItems(
+      lastData.items,
+      apiKey,
+      (done, total) => setStatus('loading', '⏳', `Traduciendo... ${done} / ${total}`)
+    );
+
+    const translatedData = { ...lastData, items: translatedItems };
+    lastMarkdown = TranscriptFormatter.toMarkdown(translatedData);
+    const filename = TranscriptFormatter.getFilename(translatedData.title, translatedData.extractedAt);
+
+    downloadMarkdown(lastMarkdown, filename);
+
+    setStatus('success', '✅', `Traducción completada — ${translatedItems.length} entradas`);
+    showResult(`Guardado: ${filename}`);
+    UI.translateBtn.classList.add('hidden');
+
+  } catch (error) {
+    setStatus('error', '❌', error.message);
+  } finally {
+    UI.translateBtn.disabled = false;
+    UI.extractBtn.disabled = false;
   }
 }
 
@@ -150,6 +204,35 @@ async function handleCopy() {
   }
 }
 
+// ─── API Key Persistence ──────────────────────────────────────────────────────
+
+function setKeyStatus(state) {
+  if (state === 'saved') {
+    UI.keyStatusEl.textContent = '✓ Key guardada';
+    UI.keyStatusEl.className = 'key-status key-status--saved';
+  } else {
+    UI.keyStatusEl.textContent = '● Sin guardar';
+    UI.keyStatusEl.className = 'key-status key-status--unsaved';
+  }
+  UI.keyStatusEl.classList.remove('hidden');
+}
+
+async function handleSaveKey() {
+  const key = UI.apiKeyInput.value.trim();
+  if (!key) return;
+
+  await chrome.storage.local.set({ deeplApiKey: key });
+  setKeyStatus('saved');
+}
+
+function handleKeyInput() {
+  if (UI.apiKeyInput.value.trim()) {
+    setKeyStatus('unsaved');
+  } else {
+    UI.keyStatusEl.classList.add('hidden');
+  }
+}
+
 // ─── Init ─────────────────────────────────────────────────────────────────────
 
 async function init() {
@@ -160,8 +243,17 @@ async function init() {
     setStatus('warning', '⚠️', 'Abre un video en Google Drive o YouTube');
     UI.extractBtn.disabled = true;
   }
+
+  const { deeplApiKey } = await chrome.storage.local.get('deeplApiKey');
+  if (deeplApiKey) {
+    UI.apiKeyInput.value = deeplApiKey;
+    setKeyStatus('saved');
+  }
 }
 
 UI.extractBtn.addEventListener('click', handleExtract);
+UI.translateBtn.addEventListener('click', handleTranslate);
 UI.copyBtn.addEventListener('click', handleCopy);
+UI.saveKeyBtn.addEventListener('click', handleSaveKey);
+UI.apiKeyInput.addEventListener('input', handleKeyInput);
 init();
