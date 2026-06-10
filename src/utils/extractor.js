@@ -62,11 +62,11 @@ const TranscriptExtractor = (() => {
     );
   }
 
-  function buildResult(items) {
+  function buildResult(items, title) {
     return {
       items: sortByTimestamp(items),
-      source: window.location.href,
-      title: document.title.replace(/\s*[-–|].*$/, '').trim() || 'video',
+      source: globalThis.location.href,
+      title: title || 'video',
       extractedAt: new Date().toISOString(),
     };
   }
@@ -268,7 +268,22 @@ const TranscriptExtractor = (() => {
 
   // ─── Scroll & Collect ─────────────────────────────────────────────────────
 
-  async function scrollAndCollect(root, scrollable) {
+  function isAtBottom(scrollable) {
+    return scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 10;
+  }
+
+  function collectVisibleInto(root, collected) {
+    let added = 0;
+    for (const { timestamp, text } of parseVisibleItems(root)) {
+      if (!collected.has(timestamp)) {
+        collected.set(timestamp, text);
+        added++;
+      }
+    }
+    return added;
+  }
+
+  async function scrollAndCollect(root, scrollable, onProgress) {
     const collected = new Map();
     scrollable.scrollTop = 0;
     await sleep(400);
@@ -276,19 +291,10 @@ const TranscriptExtractor = (() => {
     let stableCount = 0;
 
     for (let i = 0; i < MAX_SCROLL_ITERS; i++) {
-      let added = 0;
+      const added = collectVisibleInto(root, collected);
+      if (added > 0) onProgress?.(collected.size);
 
-      for (const { timestamp, text } of parseVisibleItems(root)) {
-        if (!collected.has(timestamp)) {
-          collected.set(timestamp, text);
-          added++;
-        }
-      }
-
-      const atBottom =
-        scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 10;
-
-      if (atBottom) {
+      if (isAtBottom(scrollable)) {
         if (added === 0) stableCount++;
         if (stableCount >= 2) break;
       } else {
@@ -303,7 +309,7 @@ const TranscriptExtractor = (() => {
     return [...collected.entries()].map(([timestamp, text]) => ({ timestamp, text }));
   }
 
-  async function extractFromDOM() {
+  async function extractFromDOM(onProgress) {
     const panel = findTranscriptPanel();
 
     if (!panel) {
@@ -314,7 +320,7 @@ const TranscriptExtractor = (() => {
     }
 
     const scrollable = findScrollable(panel);
-    const items = await scrollAndCollect(panel, scrollable);
+    const items = await scrollAndCollect(panel, scrollable, onProgress);
 
     if (items.length === 0) {
       throw new Error(
@@ -329,28 +335,35 @@ const TranscriptExtractor = (() => {
   // ─── YouTube Extraction ───────────────────────────────────────────────────
 
   async function extractFromYouTube() {
-    const list = document.querySelector('ytd-transcript-segment-list-renderer');
-    const segments = list
-      ? [...list.querySelectorAll('ytd-transcript-segment-renderer')]
-      : [];
+    const container = document.querySelector('#segments-container');
 
-    if (segments.length === 0) {
+    if (!container) {
       throw new Error(
         'No se encontró la transcripción de YouTube. ' +
         'Abre el panel "Transcripción" desde el menú "···" del video.'
       );
     }
 
-    const items = segments.reduce((acc, segment) => {
-      const timestampEl = segment.querySelector('.segment-timestamp');
-      const textEl      = segment.querySelector('.segment-text');
-      if (!timestampEl || !textEl) return acc;
+    let currentChapter = null;
+    const items = [];
 
-      const timestamp = normalizeText(timestampEl.textContent);
-      const text      = normalizeText(textEl.textContent);
-      if (timestamp && text) acc.push({ timestamp, text });
-      return acc;
-    }, []);
+    for (const child of container.children) {
+      if (child.tagName === 'YTD-TRANSCRIPT-SECTION-HEADER-RENDERER') {
+        currentChapter = child.querySelector('#header')?.getAttribute('aria-label')?.trim() ?? null;
+      } else if (child.tagName === 'YTD-TRANSCRIPT-SEGMENT-RENDERER') {
+        const timestampEl = child.querySelector('.segment-timestamp');
+        const textEl      = child.querySelector('.segment-text');
+        if (!timestampEl || !textEl) continue;
+
+        const timestamp = normalizeText(timestampEl.textContent);
+        const text      = normalizeText(textEl.textContent);
+        if (!timestamp || !text) continue;
+
+        const item = { timestamp, text };
+        if (currentChapter) item.chapter = currentChapter;
+        items.push(item);
+      }
+    }
 
     if (items.length === 0) {
       throw new Error(
@@ -368,30 +381,34 @@ const TranscriptExtractor = (() => {
     {
       name: 'Google Drive',
       matches: (url) => url.includes('drive.google.com'),
-      extract: async () => {
+      getTitle: () => document.title.replace(/\s*-\s*Google Drive\s*$/i, '').trim(),
+      extract: async (onProgress) => {
         const fromTracks = await extractFromVideoTracks();
         if (fromTracks?.length > 0) return fromTracks;
-        return extractFromDOM();
+        return extractFromDOM(onProgress);
       },
     },
     {
       name: 'YouTube',
       matches: (url) => url.includes('youtube.com/watch'),
+      getTitle: () =>
+        document.querySelector('ytd-watch-metadata h1')?.textContent?.trim()
+        || document.title.replace(/\s*-\s*YouTube\s*$/i, '').replace(/^\(\d+\)\s*/, '').trim(),
       extract: extractFromYouTube,
     },
   ];
 
   // ─── Public API ───────────────────────────────────────────────────────────
 
-  async function extract() {
-    const platform = PLATFORMS.find((p) => p.matches(window.location.href));
+  async function extract(onProgress) {
+    const platform = PLATFORMS.find((p) => p.matches(globalThis.location.href));
 
     if (!platform) {
       throw new Error('Plataforma no soportada.');
     }
 
-    const items = await platform.extract();
-    return buildResult(items);
+    const items = await platform.extract(onProgress);
+    return buildResult(items, platform.getTitle?.() || 'video');
   }
 
   return { extract };

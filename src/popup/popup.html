@@ -4,13 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Transcript to MD</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <div class="container">
       <header class="header">
         <h1 class="title">Transcript to MD</h1>
-        <p class="subtitle">Google Drive</p>
+        <p id="platform-badge" class="subtitle"></p>
       </header>
 
       <main class="main">
@@ -23,10 +26,38 @@
           Extraer Transcripción
         </button>
 
+        <button id="translate-btn" class="btn btn--secondary hidden">
+          Traducir al español
+        </button>
+
         <div id="result" class="result hidden">
           <p id="result-info" class="result__info"></p>
+          <button id="copy-btn" class="btn btn--copy">Copiar al portapapeles</button>
         </div>
       </main>
+
+      <details id="settings" class="settings">
+        <summary class="settings__toggle">⚙ Configuración</summary>
+        <div class="settings__body">
+          <label class="settings__label" for="api-key-input">API Key de DeepL</label>
+          <input
+            id="api-key-input"
+            class="settings__input"
+            type="password"
+            placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <div class="settings__key-row">
+            <button id="save-key-btn" class="btn btn--ghost">Guardar</button>
+            <span id="key-status" class="key-status hidden"></span>
+          </div>
+          <p class="settings__hint">
+            Obtén tu key gratuita en
+            <a href="https://www.deepl.com/pro-api" target="_blank" rel="noopener">deepl.com/pro-api</a>
+          </p>
+        </div>
+      </details>
 
       <footer class="footer">
         <p>Abre el panel de transcripción antes de extraer</p>
@@ -34,6 +65,8 @@
     </div>
 
     <script src="../utils/formatter.js"></script>
+    <script src="../utils/detector.js"></script>
+    <script src="../utils/translator.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

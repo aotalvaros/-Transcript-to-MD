@@ -3,10 +3,11 @@
   "name": "Transcript to MD",
   "version": "1.0.0",
   "description": "Extrae transcripciones de videos de Google Drive y las exporta como Markdown",
-  "permissions": ["downloads", "activeTab"],
+  "permissions": ["downloads", "activeTab", "storage"],
   "host_permissions": [
     "https://drive.google.com/*",
-    "https://www.youtube.com/*"
+    "https://www.youtube.com/*",
+    "https://api-free.deepl.com/*"
   ],
   "icons": {
     "16": "icons/icon.svg",
@@ -18,6 +19,9 @@
     "default_popup": "src/popup/popup.html",
     "default_title": "Transcript to MD",
     "default_icon": "icons/icon.svg"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'self'"
   },
   "content_scripts": [
     {
