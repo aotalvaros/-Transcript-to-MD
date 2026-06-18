@@ -56,7 +56,7 @@ async function getCurrentTab() {
   return tab;
 }
 
-const SUPPORTED_ORIGINS = ['drive.google.com', 'youtube.com/watch'];
+const SUPPORTED_ORIGINS = ['drive.google.com', 'youtube.com/watch', 'sharepoint.com'];
 
 function isSupportedPage(url) {
   return url ? SUPPORTED_ORIGINS.some((origin) => url.includes(origin)) : false;

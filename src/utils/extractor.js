@@ -375,6 +375,69 @@ const TranscriptExtractor = (() => {
     return items;
   }
 
+  // ─── SharePoint Extraction ────────────────────────────────────────────────
+
+  async function extractFromSharePoint(onProgress) {
+    const panel = document.getElementById('OneTranscript');
+
+    if (!panel) {
+      throw new Error(
+        'No se encontró el panel de transcripción. ' +
+        'Abre la transcripción desde el reproductor de SharePoint.'
+      );
+    }
+
+    const scrollable = findScrollable(panel);
+    const collected = new Map();
+    scrollable.scrollTop = 0;
+    await sleep(500);
+
+    let stableCount = 0;
+
+    for (let i = 0; i < MAX_SCROLL_ITERS; i++) {
+      let added = 0;
+
+      for (const tsSpan of panel.querySelectorAll('span[id^="Header-timestamp-"]')) {
+        const id = tsSpan.id.slice('Header-timestamp-'.length);
+        if (collected.has(id)) continue;
+
+        const textEl = panel.querySelector(`#sub-entry-${id}`);
+        if (!textEl) continue;
+
+        const timestamp = normalizeText(tsSpan.textContent);
+        const text = normalizeText(textEl.textContent);
+        if (timestamp && text) {
+          collected.set(id, { timestamp, text });
+          added++;
+        }
+      }
+
+      if (added > 0) onProgress?.(collected.size);
+
+      if (isAtBottom(scrollable)) {
+        if (added === 0) stableCount++;
+        if (stableCount >= 2) break;
+      } else {
+        stableCount = 0;
+      }
+
+      scrollable.scrollTop += SCROLL_STEP_PX;
+      scrollable.dispatchEvent(new Event('scroll', { bubbles: true }));
+      await sleep(SCROLL_DELAY_MS);
+    }
+
+    if (collected.size === 0) {
+      throw new Error(
+        'El panel de transcripción está vacío o no cargó. ' +
+        'Espera a que cargue e intenta de nuevo.'
+      );
+    }
+
+    return [...collected.entries()]
+      .sort((a, b) => Number(a[0]) - Number(b[0]))
+      .map(([, item]) => item);
+  }
+
   // ─── Platform Registry ────────────────────────────────────────────────────
 
   const PLATFORMS = [
@@ -395,6 +458,16 @@ const TranscriptExtractor = (() => {
         document.querySelector('ytd-watch-metadata h1')?.textContent?.trim()
         || document.title.replace(/\s*-\s*YouTube\s*$/i, '').replace(/^\(\d+\)\s*/, '').trim(),
       extract: extractFromYouTube,
+    },
+    {
+      name: 'SharePoint',
+      matches: (url) => url.includes('sharepoint.com'),
+      getTitle: () => {
+        const id = new URLSearchParams(globalThis.location.search).get('id') || '';
+        const filename = decodeURIComponent(id).split('/').pop().replace(/\.[^.]+$/, '');
+        return filename || document.title.replace(/\s*[-–]\s*(SharePoint|Microsoft Stream)\s*$/i, '').trim();
+      },
+      extract: extractFromSharePoint,
     },
   ];
 
